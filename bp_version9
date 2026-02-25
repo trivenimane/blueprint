@@ -1,0 +1,111 @@
+Old blueprint
+formatVersion: 1
+inputs:
+  reason:
+    type: string
+    title: Reason for the Request
+  location:
+    type: string
+    title: Select Location
+  environment:
+    type: string
+    title: Select Environment
+  DR:
+    type: boolean
+    title: Need DR?
+    default: false
+  application:
+    type: string
+    title: Application Segment
+  departmentName:
+    type: string
+    title: Department Name
+  applicationName:
+    type: string
+    title: Application Name
+  applicationApmId:
+    type: string
+    title: Application's APM ID
+  osType:
+    type: string
+    title: Operating System Type
+  hardenVM:
+    type: boolean
+    title: Harden VM?
+    default: false
+  osImage:
+    type: string
+  folderName:
+    type: string
+  firstDiskStorageCapacity:
+    title: First Disk storage Capacity
+    type: number
+  secondDiskStorageCapacity:
+    title: Second Disk Storage Capacity
+    type: number
+  cpuCount:
+    title: Number of CPU's
+    type: integer
+  memory:
+    title: Memory
+    type: integer
+  vmSize:
+    title: Select VM Size
+    type: string
+  vmCount:
+    title: Number of Instances?
+    type: integer
+  blueprintType:
+    type: string
+    default: Single
+  cloneFromVmName:
+    type: string
+    default: Not Applicable
+  internetrequired:
+    type: boolean
+    title: Is application internet facing?
+  isCloningVm:
+    type: boolean
+    title: Is it Cloning VM?
+resources:
+  disk:
+    type: Cloud.vSphere.Disk
+    allocatePerInstance: true
+    properties:
+      capacityGb: ${(count.index % 2) == 0 ? input.firstDiskStorageCapacity:input.secondDiskStorageCapacity}
+      count: ${input.isCloningVm ? 0:2*input.vmCount}
+  Cloud_vSphere_Machine_1:
+    type: Cloud.vSphere.Machine
+    ignoreChanges: true
+    allocatePerInstance: true
+    properties:
+      image: ${input.osImage}
+      count: ${input.vmCount}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memory * 1024}
+      folderName: ${input.folderName}
+      customizationSpec: '${input.osType == "win" ? "VRA_WINDOWS" : "VRA_LINUX"}'
+      meghdoot.environment: ${input.environment}
+      meghdoot.location: ${input.location}
+      meghdoot.application: ${input.application}
+      meghdoot.departmentName: ${input.departmentName}
+      meghdoot.applicationName: ${input.applicationName}
+      meghdoot.osType: ${input.osType}
+      cloneFromVmName: ${input.cloneFromVmName}
+      hardenVM: ${input.hardenVM}
+      attachedDisks: ${map_to_object(slice(resource.disk[*].id, 2*count.index, 2*(count.index + 1)), "source")}
+      constraints:
+        - tag: datacenter:${input.location}
+        - tag: 'cluster:${input.environment == "uat" && input.application == "web-dmz"  ? "gbuatdmz" : input.osType}'
+        - tag: 'env:${input.environment != "uat" && input.application == "web-dmz"  ? "dmz" : input.environment}'
+      networks:
+        - network: ${resource.Cloud_NSX_Network_1.id}
+          assignment: static
+  Cloud_NSX_Network_1:
+    type: Cloud.NSX.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: 'network:${input.application == "web-dmz" ? "dmz" : input.application}'
+        - tag: 'env:${input.environment != "uat" && input.application == "web-dmz"  ? "dmz" : input.environment}'
+        - tag: datacenter:${input.location}
